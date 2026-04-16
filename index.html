@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STL Turntable Video Generator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0c0c0f;
+    --surface: #16161a;
+    --surface2: #1e1e24;
+    --border: #2a2a32;
+    --text: #e8e6e3;
+    --text-dim: #8a8a96;
+    --accent: #6ee7b7;
+    --accent-dim: #34d399;
+    --accent-glow: rgba(110, 231, 183, 0.15);
+    --danger: #f87171;
+    --radius: 12px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    grid-template-rows: auto 1fr;
+    height: 100vh;
+    gap: 0;
+  }
+
+  /* Header */
+  .header {
+    grid-column: 1 / -1;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--surface);
+  }
+  .header .logo {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), #3b82f6);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 700;
+  }
+  .header h1 {
+    font-size: 18px; font-weight: 700; letter-spacing: -0.02em;
+  }
+  .header .subtitle {
+    color: var(--text-dim); font-size: 13px; margin-left: auto;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Viewport */
+  .viewport {
+    position: relative;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .viewport canvas { display: block; }
+
+  /* Drop overlay */
+  .drop-zone {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 16px;
+    z-index: 10;
+    background: rgba(12, 12, 15, 0.92);
+    border: 2px dashed var(--border);
+    transition: border-color 0.2s, background 0.2s;
+    cursor: pointer;
+  }
+  .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(12, 12, 15, 0.96);
+  }
+  .drop-zone.hidden { display: none; }
+  .drop-zone .icon {
+    width: 72px; height: 72px;
+    border: 2px solid var(--border);
+    border-radius: 20px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px;
+    transition: border-color 0.2s;
+  }
+  .drop-zone.drag-over .icon { border-color: var(--accent); }
+  .drop-zone p { color: var(--text-dim); font-size: 15px; }
+  .drop-zone .hint { font-size: 12px; color: var(--text-dim); opacity: 0.6; font-family: 'JetBrains Mono', monospace; }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .field label {
+    font-size: 13px;
+    color: var(--text-dim);
+    font-weight: 500;
+  }
+  .field-row {
+    display: flex; gap: 8px; align-items: center;
+  }
+  .field input, .field select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+    width: 100%;
+  }
+  .field input:focus, .field select:focus {
+    border-color: var(--accent);
+  }
+  .field .unit {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    white-space: nowrap;
+  }
+  .field input[type=number] { width: 80px; }
+  .field select { cursor: pointer; }
+
+  .preset-btns {
+    display: flex; gap: 6px; flex-wrap: wrap;
+  }
+  .preset-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+    color: var(--text-dim);
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .preset-btn:hover, .preset-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-glow);
+  }
+
+  /* Background color picker */
+  .bg-options {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .bg-swatch {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    border: 2px solid var(--border);
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .bg-swatch:hover { transform: scale(1.1); }
+  .bg-swatch.active { border-color: var(--accent); }
+
+  /* Render button */
+  .render-btn {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, var(--accent-dim), var(--accent));
+    color: #0c0c0f;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+    letter-spacing: -0.01em;
+  }
+  .render-btn:hover { opacity: 0.9; }
+  .render-btn:active { transform: scale(0.98); }
+  .render-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .reload-btn {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-dim);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .reload-btn:hover {
+    border-color: var(--text-dim);
+    color: var(--text);
+  }
+
+  /* Progress */
+  .progress-wrap {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .progress-wrap.visible { display: flex; }
+  .progress-bar-outer {
+    width: 100%;
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .progress-bar-inner {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 3px;
+    width: 0%;
+    transition: width 0.15s;
+  }
+  .progress-text {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    text-align: center;
+  }
+
+  /* Model info */
+  .model-info {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    line-height: 1.7;
+    padding: 10px 12px;
+    background: var(--surface2);
+    border-radius: 8px;
+  }
+  .model-info span { color: var(--text); }
+
+  /* Offscreen canvas (for capture) */
+  #captureCanvas { display: none; }
+
+  /* Preview text overlays */
+  .overlay-text {
+    position: absolute;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 500;
+    font-size: 13px;
+    color: #888;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .overlay-text-left {
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%) rotate(-90deg);
+    transform-origin: center center;
+  }
+  .overlay-text-right {
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%) rotate(90deg);
+    transform-origin: center center;
+  }
+
+  /* Checkbox style */
+  .check-field {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 8px;
+  }
+  .check-field input[type=checkbox] {
+    appearance: none;
+    width: 18px; height: 18px;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface2);
+    cursor: pointer;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .check-field input[type=checkbox]:checked {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .check-field input[type=checkbox]:checked::after {
+    content: '✓';
+    position: absolute;
+    top: -1px; left: 2px;
+    font-size: 13px;
+    color: #0c0c0f;
+    font-weight: 700;
+  }
+  .check-field label {
+    font-size: 13px;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <div class="logo">▶</div>
+    <h1>STL Turntable</h1>
+    <span class="subtitle">3D → Video</span>
+  </div>
+
+  <div class="viewport" id="viewport">
+    <div class="overlay-text overlay-text-left" id="overlayLeft"></div>
+    <div class="overlay-text overlay-text-right" id="overlayRight">Byte Bites Inc.</div>
+    <div class="drop-zone" id="dropZone">
+      <div class="icon">📦</div>
+      <p>STLファイルをドラッグ＆ドロップ</p>
+      <span class="hint">またはクリックしてファイルを選択</span>
+      <input type="file" id="fileInput" accept=".stl" style="display:none">
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <!-- Model Info -->
+    <div>
+      <div class="section-title">モデル情報</div>
+      <div class="model-info" id="modelInfo">
+        ファイルが読み込まれていません
+      </div>
+    </div>
+
+    <!-- Output Size -->
+    <div>
+      <div class="section-title">出力サイズ</div>
+      <div class="preset-btns" id="presetBtns">
+        <button class="preset-btn" data-w="480" data-h="480">480²</button>
+        <button class="preset-btn" data-w="720" data-h="720">720²</button>
+        <button class="preset-btn active" data-w="1080" data-h="1080">1080²</button>
+        <button class="preset-btn" data-w="1920" data-h="1080">1920×1080</button>
+        <button class="preset-btn" data-w="1080" data-h="1920">1080×1920</button>
+        <button class="preset-btn" data-w="3840" data-h="2160">4K</button>
+      </div>
+      <div style="margin-top:12px">
+        <div class="field">
+          <label>カスタムサイズ</label>
+          <div class="field-row">
+            <input type="number" id="outW" value="1080" min="100" max="4096" step="2">
+            <span class="unit">×</span>
+            <input type="number" id="outH" value="1080" min="100" max="4096" step="2">
+            <span class="unit">px</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Animation Settings -->
+    <div>
+      <div class="section-title">アニメーション設定</div>
+      <div class="field">
+        <label>回転軸</label>
+        <div class="preset-btns" id="axisBtns">
+          <button class="preset-btn" data-axis="x">X軸</button>
+          <button class="preset-btn" data-axis="y">Y軸</button>
+          <button class="preset-btn active" data-axis="z">Z軸</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>回転方向</label>
+        <div class="preset-btns" id="dirBtns">
+          <button class="preset-btn" data-dir="1">正転 →</button>
+          <button class="preset-btn active" data-dir="-1">逆転 ←</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>フレームレート</label>
+        <div class="field-row">
+          <input type="number" id="fps" value="30" min="1" max="120">
+          <span class="unit">fps</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>回転時間</label>
+        <div class="field-row">
+          <input type="number" id="duration" value="10" min="1" max="60" step="0.5">
+          <span class="unit">秒</span>
+        </div>
+      </div>
+      <div class="check-field">
+        <input type="checkbox" id="autoRotate" checked>
+        <label for="autoRotate">プレビュー自動回転</label>
+      </div>
+    </div>
+
+    <!-- Background -->
+    <div>
+      <div class="section-title">背景色</div>
+      <div class="bg-options" id="bgOptions">
+        <div class="bg-swatch" data-color="#0c0c0f" style="background:#0c0c0f"></div>
+        <div class="bg-swatch" data-color="#1a1a2e" style="background:#1a1a2e"></div>
+        <div class="bg-swatch" data-color="#f5f5f0" style="background:#f5f5f0"></div>
+        <div class="bg-swatch active" data-color="#ffffff" style="background:#ffffff"></div>
+        <div class="bg-swatch" data-color="#2d4a3e" style="background:#2d4a3e"></div>
+        <div class="bg-swatch" data-color="#3a1c3f" style="background:#3a1c3f"></div>
+      </div>
+      <div class="field" style="margin-top:10px">
+        <label>カスタム色</label>
+        <input type="color" id="customBg" value="#ffffff" style="width:48px;height:32px;padding:2px;cursor:pointer;">
+      </div>
+    </div>
+
+    <!-- Model Color -->
+    <div>
+      <div class="section-title">モデル色</div>
+      <div class="bg-options" id="modelColorOptions">
+        <div class="bg-swatch active" data-color="#cccccc" style="background:#cccccc"></div>
+        <div class="bg-swatch" data-color="#e8e8e8" style="background:#e8e8e8"></div>
+        <div class="bg-swatch" data-color="#ff6b6b" style="background:#ff6b6b"></div>
+        <div class="bg-swatch" data-color="#4ecdc4" style="background:#4ecdc4"></div>
+        <div class="bg-swatch" data-color="#ffe66d" style="background:#ffe66d"></div>
+        <div class="bg-swatch" data-color="#6c5ce7" style="background:#6c5ce7"></div>
+        <div class="bg-swatch" data-color="#fd79a8" style="background:#fd79a8"></div>
+        <div class="bg-swatch" data-color="#2d3436" style="background:#2d3436"></div>
+      </div>
+      <div class="field" style="margin-top:10px">
+        <label>カスタム色</label>
+        <input type="color" id="customModelColor" value="#cccccc" style="width:48px;height:32px;padding:2px;cursor:pointer;">
+      </div>
+    </div>
+
+    <!-- Text Overlay -->
+    <div>
+      <div class="section-title">テキストオーバーレイ</div>
+      <div class="check-field">
+        <input type="checkbox" id="overlayEnabled" checked>
+        <label for="overlayEnabled">テキストを表示</label>
+      </div>
+      <div class="field">
+        <label>フリーワード</label>
+        <input type="text" id="overlayFreeText" value="" placeholder="自由入力テキスト" style="font-family:'DM Sans',sans-serif;">
+      </div>
+      <div class="field">
+        <label>フォントサイズ</label>
+        <div class="field-row">
+          <input type="number" id="overlayFontSize" value="18" min="8" max="48">
+          <span class="unit">px</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>文字色</label>
+        <input type="color" id="overlayColor" value="#000000" style="width:48px;height:32px;padding:2px;cursor:pointer;">
+      </div>
+    </div>
+
+    <!-- Export -->
+    <div>
+      <div class="section-title">書き出し</div>
+      <div class="field">
+        <label>フォーマット</label>
+        <select id="formatSelect">
+          <option value="webm">WebM (VP9)</option>
+          <option value="mp4" selected>MP4 (H.264) ※ブラウザ対応時</option>
+        </select>
+      </div>
+      <button class="render-btn" id="renderBtn" disabled>動画を書き出す</button>
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar-outer"><div class="progress-bar-inner" id="progressBar"></div></div>
+        <div class="progress-text" id="progressText">準備中...</div>
+      </div>
+      <button class="reload-btn" id="reloadBtn" style="margin-top:8px">別のSTLを読み込む</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== STL PARSER ====================
+class STLLoader {
+  parse(data) {
+    if (typeof data === 'string' || this.isASCII(data)) {
+      return this.parseASCII(typeof data === 'string' ? data : new TextDecoder().decode(data));
+    }
+    return this.parseBinary(data);
+  }
+
+  isASCII(data) {
+    const view = new Uint8Array(data);
+    for (let i = 0; i < Math.min(80, view.length); i++) {
+      if (view[i] > 127) return false;
+    }
+    const str = new TextDecoder().decode(view.slice(0, 80));
+    return str.indexOf('solid') !== -1;
+  }
+
+  parseASCII(data) {
+    const patternNormal = /facet\s+normal\s+([\d.eE+\-]+)\s+([\d.eE+\-]+)\s+([\d.eE+\-]+)/g;
+    const patternVertex = /vertex\s+([\d.eE+\-]+)\s+([\d.eE+\-]+)\s+([\d.eE+\-]+)/g;
+    const vertices = [];
+    const normals = [];
+    let result;
+    while ((result = patternNormal.exec(data)) !== null) {
+      const nx = parseFloat(result[1]), ny = parseFloat(result[2]), nz = parseFloat(result[3]);
+      for (let i = 0; i < 3; i++) { normals.push(nx, ny, nz); }
+    }
+    while ((result = patternVertex.exec(data)) !== null) {
+      vertices.push(parseFloat(result[1]), parseFloat(result[2]), parseFloat(result[3]));
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    if (normals.length === vertices.length) {
+      geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    } else {
+      geom.computeVertexNormals();
+    }
+    return geom;
+  }
+
+  parseBinary(data) {
+    const view = new DataView(data instanceof ArrayBuffer ? data : data.buffer);
+    const triangles = view.getUint32(80, true);
+    const vertices = [];
+    const normals = [];
+    let offset = 84;
+    for (let i = 0; i < triangles; i++) {
+      const nx = view.getFloat32(offset, true); offset += 4;
+      const ny = view.getFloat32(offset, true); offset += 4;
+      const nz = view.getFloat32(offset, true); offset += 4;
+      for (let v = 0; v < 3; v++) {
+        const x = view.getFloat32(offset, true); offset += 4;
+        const y = view.getFloat32(offset, true); offset += 4;
+        const z = view.getFloat32(offset, true); offset += 4;
+        vertices.push(x, y, z);
+        normals.push(nx, ny, nz);
+      }
+      offset += 2; // attribute byte count
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    return geom;
+  }
+}
+
+// ==================== APP STATE ====================
+const state = {
+  mesh: null,
+  scene: null,
+  camera: null,
+  renderer: null,
+  bgColor: '#ffffff',
+  outW: 1080,
+  outH: 1080,
+  fps: 30,
+  duration: 10,
+  autoRotate: true,
+  rotAxis: 'z',
+  rotDir: -1,
+  rotAngle: 0,
+  rendering: false,
+  fileName: '',
+  triangleCount: 0,
+};
+
+// ==================== THREE.JS SETUP ====================
+const viewport = document.getElementById('viewport');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(state.bgColor);
+state.scene = scene;
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 10000);
+state.camera = camera;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+state.renderer = renderer;
+viewport.appendChild(renderer.domElement);
+
+// Lights
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+scene.add(ambientLight);
+
+const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight1.position.set(5, 10, 7);
+scene.add(dirLight1);
+
+const dirLight2 = new THREE.DirectionalLight(0xaabbff, 0.4);
+dirLight2.position.set(-5, -3, -5);
+scene.add(dirLight2);
+
+const dirLight3 = new THREE.DirectionalLight(0xffddcc, 0.3);
+dirLight3.position.set(0, -8, 5);
+scene.add(dirLight3);
+
+function resizePreview() {
+  const rect = viewport.getBoundingClientRect();
+  const w = rect.width;
+  const h = rect.height;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resizePreview);
+resizePreview();
+
+// ==================== FIT CAMERA ====================
+function fitCameraToModel(cam, mesh, aspect) {
+  const box = new THREE.Box3().setFromObject(mesh);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  const fov = cam.fov * (Math.PI / 180);
+
+  // Calculate distance to fit model in view
+  let distance;
+  if (aspect >= 1) {
+    // Landscape or square: height is limiting
+    distance = (maxDim / 2) / Math.tan(fov / 2);
+  } else {
+    // Portrait: width is limiting
+    const hFov = 2 * Math.atan(Math.tan(fov / 2) * aspect);
+    distance = (maxDim / 2) / Math.tan(hFov / 2);
+  }
+  distance *= 1.6; // padding
+
+  cam.position.set(center.x, center.y, center.z + distance);
+  cam.lookAt(center);
+  cam.near = distance / 100;
+  cam.far = distance * 100;
+  cam.updateProjectionMatrix();
+
+  return { center, distance };
+}
+
+// ==================== LOAD STL ====================
+function loadSTL(arrayBuffer, fileName) {
+  // Remove existing mesh
+  if (state.mesh) {
+    scene.remove(state.mesh);
+    state.mesh.geometry.dispose();
+    state.mesh.material.dispose();
+  }
+
+  const loader = new STLLoader();
+  const geometry = loader.parse(arrayBuffer);
+  geometry.computeBoundingBox();
+  geometry.computeVertexNormals();
+
+  const material = new THREE.MeshPhysicalMaterial({
+    color: 0xcccccc,
+    metalness: 0.1,
+    roughness: 0.45,
+    clearcoat: 0.15,
+    clearcoatRoughness: 0.4,
+  });
+
+  const mesh = new THREE.Mesh(geometry, material);
+
+  // Center the model
+  const box = new THREE.Box3().setFromObject(mesh);
+  const center = box.getCenter(new THREE.Vector3());
+  mesh.position.sub(center);
+
+  scene.add(mesh);
+  state.mesh = mesh;
+  state.rotAngle = 0;
+  state.fileName = fileName;
+  state.triangleCount = geometry.attributes.position.count / 3;
+
+  // Fit camera
+  const aspect = viewport.getBoundingClientRect().width / viewport.getBoundingClientRect().height;
+  fitCameraToModel(camera, mesh, aspect);
+  updateOrbitParams();
+  orbitAngle = 0;
+
+  // Update UI
+  document.getElementById('dropZone').classList.add('hidden');
+  document.getElementById('renderBtn').disabled = false;
+
+  const sz = box.getSize(new THREE.Vector3());
+  document.getElementById('modelInfo').innerHTML =
+    `ファイル: <span>${fileName}</span><br>` +
+    `三角形数: <span>${state.triangleCount.toLocaleString()}</span><br>` +
+    `サイズ: <span>${sz.x.toFixed(1)} × ${sz.y.toFixed(1)} × ${sz.z.toFixed(1)}</span>`;
+}
+
+// ==================== DRAG & DROP ====================
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) readFile(e.target.files[0]);
+});
+
+['dragenter','dragover'].forEach(ev => {
+  dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  viewport.addEventListener(ev, e => { e.preventDefault(); });
+});
+['dragleave','drop'].forEach(ev => {
+  dropZone.addEventListener(ev, () => dropZone.classList.remove('drag-over'));
+});
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+});
+// Also handle drop on viewport when model already loaded
+viewport.addEventListener('drop', e => {
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) {
+    dropZone.classList.remove('hidden');
+    readFile(e.dataTransfer.files[0]);
+  }
+});
+
+function readFile(file) {
+  if (!file.name.toLowerCase().endsWith('.stl')) {
+    alert('STLファイルを選択してください');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => loadSTL(e.target.result, file.name);
+  reader.readAsArrayBuffer(file);
+}
+
+// ==================== SIDEBAR CONTROLS ====================
+// Preset buttons
+document.getElementById('presetBtns').addEventListener('click', e => {
+  const btn = e.target.closest('.preset-btn');
+  if (!btn) return;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const w = parseInt(btn.dataset.w);
+  const h = parseInt(btn.dataset.h);
+  document.getElementById('outW').value = w;
+  document.getElementById('outH').value = h;
+  state.outW = w;
+  state.outH = h;
+});
+
+document.getElementById('outW').addEventListener('change', e => {
+  state.outW = Math.max(100, Math.min(4096, parseInt(e.target.value) || 1080));
+  e.target.value = state.outW;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+});
+document.getElementById('outH').addEventListener('change', e => {
+  state.outH = Math.max(100, Math.min(4096, parseInt(e.target.value) || 1080));
+  e.target.value = state.outH;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+});
+document.getElementById('fps').addEventListener('change', e => {
+  state.fps = Math.max(1, Math.min(120, parseInt(e.target.value) || 30));
+  e.target.value = state.fps;
+});
+document.getElementById('duration').addEventListener('change', e => {
+  state.duration = Math.max(1, Math.min(60, parseFloat(e.target.value) || 4));
+  e.target.value = state.duration;
+});
+document.getElementById('autoRotate').addEventListener('change', e => {
+  state.autoRotate = e.target.checked;
+});
+
+// Axis buttons
+document.getElementById('axisBtns').addEventListener('click', e => {
+  const btn = e.target.closest('.preset-btn');
+  if (!btn) return;
+  document.querySelectorAll('#axisBtns .preset-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.rotAxis = btn.dataset.axis;
+  orbitAngle = 0;
+  // Reset camera position for new axis
+  if (state.mesh) {
+    setCameraOrbit(camera, 0, orbitCenter, orbitDistance, state.rotAxis);
+  }
+});
+
+// Direction buttons
+document.getElementById('dirBtns').addEventListener('click', e => {
+  const btn = e.target.closest('.preset-btn');
+  if (!btn) return;
+  document.querySelectorAll('#dirBtns .preset-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.rotDir = parseInt(btn.dataset.dir);
+});
+
+// Background color
+document.getElementById('bgOptions').addEventListener('click', e => {
+  const swatch = e.target.closest('.bg-swatch');
+  if (!swatch) return;
+  document.querySelectorAll('.bg-swatch').forEach(s => s.classList.remove('active'));
+  swatch.classList.add('active');
+  state.bgColor = swatch.dataset.color;
+  scene.background = new THREE.Color(state.bgColor);
+  document.getElementById('customBg').value = state.bgColor;
+});
+document.getElementById('customBg').addEventListener('input', e => {
+  state.bgColor = e.target.value;
+  scene.background = new THREE.Color(state.bgColor);
+  document.querySelectorAll('.bg-swatch').forEach(s => s.classList.remove('active'));
+});
+
+// Model color
+document.getElementById('modelColorOptions').addEventListener('click', e => {
+  const swatch = e.target.closest('.bg-swatch');
+  if (!swatch) return;
+  document.querySelectorAll('#modelColorOptions .bg-swatch').forEach(s => s.classList.remove('active'));
+  swatch.classList.add('active');
+  const color = swatch.dataset.color;
+  document.getElementById('customModelColor').value = color;
+  if (state.mesh) state.mesh.material.color.set(color);
+});
+document.getElementById('customModelColor').addEventListener('input', e => {
+  document.querySelectorAll('#modelColorOptions .bg-swatch').forEach(s => s.classList.remove('active'));
+  if (state.mesh) state.mesh.material.color.set(e.target.value);
+});
+
+// Reload
+document.getElementById('reloadBtn').addEventListener('click', () => {
+  dropZone.classList.remove('hidden');
+  fileInput.value = '';
+});
+
+// ==================== PREVIEW OVERLAY TEXT ====================
+function updateOverlayPreview() {
+  const enabled = document.getElementById('overlayEnabled').checked;
+  const freeText = document.getElementById('overlayFreeText').value;
+  const fontSize = document.getElementById('overlayFontSize').value;
+  const color = document.getElementById('overlayColor').value;
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')}`;
+  const parts = [dateStr];
+  if (freeText.trim()) parts.push(freeText.trim());
+  parts.push('Byte Bites Inc.');
+  const fullText = parts.join('  |  ');
+
+  const leftEl = document.getElementById('overlayLeft');
+  const rightEl = document.getElementById('overlayRight');
+  leftEl.style.display = enabled ? '' : 'none';
+  rightEl.style.display = enabled ? '' : 'none';
+  leftEl.textContent = fullText;
+  rightEl.textContent = fullText;
+  leftEl.style.fontSize = fontSize + 'px';
+  rightEl.style.fontSize = fontSize + 'px';
+  leftEl.style.color = color;
+  rightEl.style.color = color;
+}
+updateOverlayPreview();
+document.getElementById('overlayEnabled').addEventListener('change', updateOverlayPreview);
+document.getElementById('overlayFreeText').addEventListener('input', updateOverlayPreview);
+document.getElementById('overlayFontSize').addEventListener('change', updateOverlayPreview);
+document.getElementById('overlayColor').addEventListener('input', updateOverlayPreview);
+
+// ==================== CAMERA ORBIT HELPERS ====================
+// Store orbit params after fitting camera
+let orbitCenter = new THREE.Vector3();
+let orbitDistance = 5;
+let orbitAngle = 0;
+
+function updateOrbitParams() {
+  if (!state.mesh) return;
+  const box = new THREE.Box3().setFromObject(state.mesh);
+  orbitCenter = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  const fov = camera.fov * (Math.PI / 180);
+  const aspect = camera.aspect;
+  if (aspect >= 1) {
+    orbitDistance = (maxDim / 2) / Math.tan(fov / 2);
+  } else {
+    const hFov = 2 * Math.atan(Math.tan(fov / 2) * aspect);
+    orbitDistance = (maxDim / 2) / Math.tan(hFov / 2);
+  }
+  orbitDistance *= 1.6;
+}
+
+function setCameraOrbit(cam, angle, center, dist, axis) {
+  axis = axis || 'y';
+  let x = center.x, y = center.y, z = center.z;
+  if (axis === 'y') {
+    // Orbit horizontally around Y axis (turntable)
+    x = center.x + dist * Math.sin(angle);
+    z = center.z + dist * Math.cos(angle);
+  } else if (axis === 'x') {
+    // Orbit around X axis (tilt up/down)
+    y = center.y + dist * Math.sin(angle);
+    z = center.z + dist * Math.cos(angle);
+  } else if (axis === 'z') {
+    // Orbit around Z axis
+    x = center.x + dist * Math.sin(angle);
+    y = center.y + dist * Math.cos(angle);
+  }
+  cam.position.set(x, y, z);
+  cam.lookAt(center);
+  // Keep camera up vector sensible
+  if (axis === 'y') {
+    cam.up.set(0, 1, 0);
+  } else if (axis === 'x') {
+    cam.up.set(0, 0, -1);
+  } else {
+    cam.up.set(0, 0, 1);
+  }
+}
+
+// ==================== ANIMATION LOOP ====================
+let lastTime = 0;
+function animate(time) {
+  requestAnimationFrame(animate);
+  if (state.rendering) return;
+
+  const delta = (time - lastTime) / 1000;
+  lastTime = time;
+
+  if (state.mesh && state.autoRotate) {
+    orbitAngle += delta * 0.8 * state.rotDir;
+    setCameraOrbit(camera, orbitAngle, orbitCenter, orbitDistance, state.rotAxis);
+  }
+
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+// ==================== VIDEO RENDER ====================
+document.getElementById('renderBtn').addEventListener('click', startRender);
+
+async function startRender() {
+  if (!state.mesh || state.rendering) return;
+  state.rendering = true;
+
+  const btn = document.getElementById('renderBtn');
+  const progress = document.getElementById('progressWrap');
+  const pBar = document.getElementById('progressBar');
+  const pText = document.getElementById('progressText');
+
+  btn.disabled = true;
+  progress.classList.add('visible');
+  pText.textContent = 'キャンバス準備中...';
+  pBar.style.width = '0%';
+
+  const w = state.outW;
+  const h = state.outH;
+  const fps = state.fps;
+  const duration = state.duration;
+  const totalFrames = Math.round(fps * duration);
+
+  // Create offscreen renderer
+  const offRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  offRenderer.setSize(w, h);
+  offRenderer.setPixelRatio(1);
+  offRenderer.shadowMap.enabled = true;
+  offRenderer.outputEncoding = THREE.sRGBEncoding;
+
+  // Create a camera matching output aspect
+  const offCamera = new THREE.PerspectiveCamera(45, w / h, 0.01, 10000);
+  fitCameraToModel(offCamera, state.mesh, w / h);
+
+  // Determine codec / format
+  const formatSelect = document.getElementById('formatSelect').value;
+  let mimeType;
+  if (formatSelect === 'mp4') {
+    // Check if mp4 is supported
+    if (MediaRecorder.isTypeSupported('video/mp4;codecs=avc1')) {
+      mimeType = 'video/mp4;codecs=avc1';
+    } else if (MediaRecorder.isTypeSupported('video/mp4')) {
+      mimeType = 'video/mp4';
+    } else {
+      mimeType = 'video/webm;codecs=vp9';
+    }
+  } else {
+    if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) {
+      mimeType = 'video/webm;codecs=vp9';
+    } else {
+      mimeType = 'video/webm';
+    }
+  }
+
+  const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
+
+  pText.textContent = 'レンダリング中...';
+
+  // Calculate orbit params for the offscreen camera
+  const box = new THREE.Box3().setFromObject(state.mesh);
+  const renderCenter = box.getCenter(new THREE.Vector3());
+  const renderSize = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(renderSize.x, renderSize.y, renderSize.z);
+  const fovRad = offCamera.fov * (Math.PI / 180);
+  const offAspect = w / h;
+  let renderDist;
+  if (offAspect >= 1) {
+    renderDist = (maxDim / 2) / Math.tan(fovRad / 2);
+  } else {
+    const hFov = 2 * Math.atan(Math.tan(fovRad / 2) * offAspect);
+    renderDist = (maxDim / 2) / Math.tan(hFov / 2);
+  }
+  renderDist *= 1.6;
+  offCamera.near = renderDist / 100;
+  offCamera.far = renderDist * 100;
+  offCamera.updateProjectionMatrix();
+
+  // Prepare 2D composite canvas for text overlay
+  const compCanvas = document.createElement('canvas');
+  compCanvas.width = w;
+  compCanvas.height = h;
+  const ctx2d = compCanvas.getContext('2d');
+
+  // Text overlay settings
+  const overlayEnabled = document.getElementById('overlayEnabled').checked;
+  const overlayFreeText = document.getElementById('overlayFreeText').value;
+  const overlayFontSize = parseInt(document.getElementById('overlayFontSize').value) || 14;
+  const overlayColor = document.getElementById('overlayColor').value;
+
+  // Build date string
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')}`;
+
+  // Build text: date | freeword | Byte Bites Inc. (same on both sides)
+  const parts = [dateStr];
+  if (overlayFreeText.trim()) parts.push(overlayFreeText.trim());
+  parts.push('Byte Bites Inc.');
+  const overlayFullText = parts.join('  |  ');
+
+  // Use composite canvas stream instead of offRenderer stream
+  const compStream = compCanvas.captureStream(0);
+  const recorder = new MediaRecorder(compStream, {
+    mimeType: mimeType,
+    videoBitsPerSecond: 8000000,
+  });
+  const chunks = [];
+  recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+
+  const recorderStopped = new Promise(resolve => { recorder.onstop = resolve; });
+
+  // Scale font size relative to output resolution
+  const scaledFontSize = Math.round(overlayFontSize * (Math.min(w, h) / 1080));
+
+  // Render several warm-up frames at frame 0 position BEFORE starting recorder
+  // This flushes any stale state from the offscreen renderer and composite canvas
+  for (let warm = 0; warm < 5; warm++) {
+    setCameraOrbit(offCamera, 0, renderCenter, renderDist, state.rotAxis);
+    offRenderer.render(scene, offCamera);
+    ctx2d.clearRect(0, 0, w, h);
+    ctx2d.drawImage(offRenderer.domElement, 0, 0, w, h);
+    if (compStream.getVideoTracks()[0].requestFrame) {
+      compStream.getVideoTracks()[0].requestFrame();
+    }
+    await new Promise(r => setTimeout(r, 30));
+  }
+
+  // NOW start recording — canvas already has the correct first frame
+  recorder.start();
+  await new Promise(r => setTimeout(r, 100));
+
+  // Render frame by frame — orbit camera around model
+  for (let i = 0; i < totalFrames; i++) {
+    const angle = state.rotDir * (i / totalFrames) * Math.PI * 2;
+    setCameraOrbit(offCamera, angle, renderCenter, renderDist, state.rotAxis);
+
+    offRenderer.render(scene, offCamera);
+
+    // Composite: draw 3D render, then overlay text
+    ctx2d.clearRect(0, 0, w, h);
+    ctx2d.drawImage(offRenderer.domElement, 0, 0, w, h);
+
+    if (overlayEnabled) {
+      ctx2d.save();
+      ctx2d.font = `500 ${scaledFontSize}px 'DM Sans', sans-serif`;
+      ctx2d.fillStyle = overlayColor;
+      ctx2d.textBaseline = 'middle';
+
+      // Left side — rotated -90deg, text reads bottom-to-top
+      ctx2d.save();
+      ctx2d.translate(scaledFontSize * 1.2, h / 2);
+      ctx2d.rotate(-Math.PI / 2);
+      ctx2d.textAlign = 'center';
+      ctx2d.fillText(overlayFullText, 0, 0);
+      ctx2d.restore();
+
+      // Right side — rotated +90deg, text reads top-to-bottom
+      ctx2d.save();
+      ctx2d.translate(w - scaledFontSize * 1.2, h / 2);
+      ctx2d.rotate(Math.PI / 2);
+      ctx2d.textAlign = 'center';
+      ctx2d.fillText(overlayFullText, 0, 0);
+      ctx2d.restore();
+
+      ctx2d.restore();
+    }
+
+    // Request frame capture from composite canvas
+    if (compStream.getVideoTracks()[0].requestFrame) {
+      compStream.getVideoTracks()[0].requestFrame();
+    }
+
+    // Small delay to allow encoder to process
+    await new Promise(r => setTimeout(r, 16));
+
+    const pct = ((i + 1) / totalFrames * 100).toFixed(0);
+    pBar.style.width = pct + '%';
+    pText.textContent = `レンダリング中... ${i + 1}/${totalFrames} フレーム (${pct}%)`;
+  }
+
+  // Restore preview camera
+  setCameraOrbit(camera, orbitAngle, orbitCenter, orbitDistance, state.rotAxis);
+
+  recorder.stop();
+  await recorderStopped;
+
+  // Create download
+  const blob = new Blob(chunks, { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const baseName = state.fileName.replace(/\.stl$/i, '');
+  a.href = url;
+  a.download = `${baseName}_turntable_${w}x${h}.${ext}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+  // Cleanup
+  offRenderer.dispose();
+  pText.textContent = `完了！ ${ext.toUpperCase()} (${(blob.size / 1024 / 1024).toFixed(1)} MB)`;
+  pBar.style.width = '100%';
+
+  btn.disabled = false;
+  state.rendering = false;
+
+  setTimeout(() => {
+    progress.classList.remove('visible');
+  }, 5000);
+}
+</script>
+
+</body>
+</html>
